@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Stempeluhr</title>
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --line: #262a33; --text: #eef0f4;
+    --muted: #8a909c; --accent: #4f8cff; --plus: #34c77b; --minus: #ff5c5c;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px;
+    padding-top: max(20px, env(safe-area-inset-top)); }
+  .card { background: var(--card); border-radius: 18px; padding: 20px; margin-bottom: 14px; }
+  .today { text-align: center; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .label { margin-top: 14px; font-size: 16px; color: var(--muted); }
+  .bigtime { font-size: 68px; font-weight: 700; letter-spacing: -1px; line-height: 1.1;
+    font-variant-numeric: tabular-nums; }
+  .sub { min-height: 20px; color: var(--muted); font-size: 15px; margin-top: 4px; }
+  .stamp { display: block; width: 190px; height: 190px; margin: 22px auto 18px; border-radius: 50%;
+    border: none; background: var(--accent); color: #fff; font-size: 26px; font-weight: 700;
+    box-shadow: 0 8px 30px rgba(79,140,255,.35); transition: transform .08s; }
+  .stamp:active { transform: scale(.95); }
+  .stamp.gehen { background: #ff8a3d; box-shadow: 0 8px 30px rgba(255,138,61,.35); }
+  .stamp:disabled { background: #2a2f3a; color: var(--muted); box-shadow: none; }
+  .row { display: flex; gap: 10px; }
+  .small { flex: 1; padding: 13px; border-radius: 12px; border: 1px solid var(--line);
+    background: transparent; color: var(--text); font-size: 15px; }
+  .small:active { background: var(--line); }
+  .plus { color: var(--plus); } .minus { color: var(--minus); }
+  .totalval { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
+  .link { background: none; border: none; color: var(--accent); font-size: 14px; padding: 4px 0; }
+  h2 { font-size: 15px; color: var(--muted); font-weight: 600; margin: 0 0 8px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; align-items: center; padding: 12px 0;
+    border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  li:last-child { border-bottom: none; }
+  li .d { width: 92px; } li .t { flex: 1; color: var(--muted); } li .v { font-weight: 600; text-align: right; }
+  .empty { color: var(--muted); padding: 8px 0; }
+  footer { display: flex; gap: 10px; }
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--line);
+    border-radius: 18px; padding: 20px; width: min(92vw, 380px); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 14px; }
+  dialog label { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+  dialog input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); font-size: 18px; color-scheme: dark; }
+  .seg { display: flex; gap: 8px; }
+  .seg button { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: transparent; color: var(--text); font-size: 16px; }
+  .seg button.on { background: var(--accent); border-color: var(--accent); }
+  .two { display: flex; gap: 10px; } .two > div { flex: 1; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; }
+  .actions button { flex: 1; padding: 13px; border-radius: 12px; border: none; font-size: 16px; }
+  .btn-cancel { background: var(--line); color: var(--text); }
+  .btn-ok { background: var(--accent); color: #fff; font-weight: 600; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card today">
+    <div id="dateLabel" class="muted"></div>
+    <div id="bigLabel" class="label"></div>
+    <div id="bigTime" class="bigtime"></div>
+    <div id="subLine" class="sub"></div>
+    <button id="stampBtn" class="stamp">Kommen</button>
+    <div class="row">
+      <button id="undoBtn" class="small">↶ Rückgängig</button>
+      <button id="manualBtn" class="small">✎ Manuell</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="muted">Überstunden gesamt</div>
+    <div id="totalVal" class="totalval"></div>
+    <button id="startBtn" class="link">Vorherstand: <span id="startVal"></span> – ändern</button>
+  </section>
+
+  <section class="card">
+    <h2>Verlauf <span class="muted" style="font-weight:400">(Tag antippen zum Löschen)</span></h2>
+    <ul id="history"></ul>
+  </section>
+
+  <footer>
+    <button id="exportBtn" class="small">Backup speichern</button>
+    <button id="importBtn" class="small">Backup laden</button>
+    <input id="importFile" type="file" accept="application/json,.json" hidden>
+  </footer>
+</main>
+
+<dialog id="manualDlg">
+  <h3>Zeit manuell eintragen</h3>
+  <label for="mDate">Tag</label>
+  <input id="mDate" type="date">
+  <label for="mTime">Uhrzeit</label>
+  <input id="mTime" type="time">
+  <div class="hint">Pro Tag gehen zwei Stempelungen (Kommen und Gehen). Die Reihenfolge wird automatisch sortiert.</div>
+  <div class="actions">
+    <button class="btn-cancel" data-close>Abbrechen</button>
+    <button id="mSave" class="btn-ok">Eintragen</button>
+  </div>
+</dialog>
+
+<dialog id="startDlg">
+  <h3>Vorherstand eintragen</h3>
+  <div class="seg">
+    <button id="sPlus" class="on">Plus</button>
+    <button id="sMinus">Minus</button>
+  </div>
+  <div class="two">
+    <div><label for="sH">Stunden</label><input id="sH" type="number" inputmode="numeric" min="0" step="1"></div>
+    <div><label for="sM">Minuten</label><input id="sM" type="number" inputmode="numeric" min="0" max="59" step="1"></div>
+  </div>
+  <div class="hint">Dein Stand von vor der App. Alle Stempeltage werden darauf gerechnet.</div>
+  <div class="actions">
+    <button class="btn-cancel" data-close>Abbrechen</button>
+    <button id="sSave" class="btn-ok">Speichern</button>
+  </div>
+</dialog>
+
+<script>
+// ===== Einstellungen =====
+const SOLL = 7 * 60;   // Arbeitszeit pro Tag in Minuten
+const PAUSE = 45;      // Pause pro Tag in Minuten
+const KEY = 'stempeluhr_v1';
+
+// ===== Daten =====
+let data = load();
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && typeof d.start === 'number' && d.days) return d;
+  } catch (e) {}
+  return { start: 0, days: {} };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(data)); }
+
+// ===== Hilfsfunktionen =====
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const toMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const clock = min => { min = ((min % 1440) + 1440) % 1440; return pad(Math.floor(min / 60)) + ':' + pad(min % 60); };
+const dur = min => Math.floor(min / 60) + ':' + pad(min % 60);
+const fmtDiff = min => (min < 0 ? '−' : '+') + dur(Math.abs(min));
+const cls = min => min < 0 ? 'minus' : 'plus';
+function keyToDate(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
+function niceDate(k, long) {
+  return keyToDate(k).toLocaleDateString('de-DE', long
+    ? { weekday: 'long', day: 'numeric', month: 'long' }
+    : { weekday: 'short', day: '2-digit', month: '2-digit' });
+}
+function stamps(k) {
+  return (data.days[k] || []).slice().sort((a, b) => toMin(a.t) - toMin(b.t));
+}
+function dayDiff(k) {
+  const s = stamps(k);
+  if (s.length < 2) return null;
+  return toMin(s[1].t) - toMin(s[0].t) - PAUSE - SOLL;
+}
+function total() {
+  let t = data.start;
+  for (const k in data.days) { const d = dayDiff(k); if (d !== null) t += d; }
+  return t;
+}
+function addStamp(k, t) {
+  const arr = data.days[k] || (data.days[k] = []);
+  if (arr.length >= 2) return false;
+  arr.push({ t, a: Date.now() });
+  save();
+  return true;
+}
+
+// ===== Anzeige =====
+function render() {
+  const today = dayKey(new Date());
+  const s = stamps(today);
+  const btn = $('stampBtn');
+  $('dateLabel').textContent = niceDate(today, true);
+  $('bigTime').className = 'bigtime';
+
+  if (s.length === 0) {
+    $('bigLabel').textContent = 'Noch nicht gestempelt';
+    $('bigTime').textContent = '--:--';
+    $('subLine').textContent = '';
+    btn.textContent = 'Kommen'; btn.className = 'stamp'; btn.disabled = false;
+  } else if (s.length === 1) {
+    const kommen = toMin(s[0].t);
+    const jetzt = toMin(nowHM());
+    const stand = jetzt - kommen - PAUSE - SOLL;
+    $('bigLabel').textContent = 'Gehen ohne Minus ab';
+    $('bigTime').textContent = clock(kommen + SOLL + PAUSE);
+    $('subLine').innerHTML = 'Gekommen ' + s[0].t + ' · ' + (stand < 0
+      ? 'noch ' + dur(-stand) + ' h'
+      : 'schon <span class="plus">' + fmtDiff(stand) + ' h</span>');
+    btn.textContent = 'Gehen'; btn.className = 'stamp gehen'; btn.disabled = false;
+  } else {
+    const d = dayDiff(today);
+    $('bigLabel').textContent = 'Heute';
+    $('bigTime').textContent = fmtDiff(d) + ' h';
+    $('bigTime').className = 'bigtime ' + cls(d);
+    $('subLine').textContent = s[0].t + ' – ' + s[1].t;
+    btn.textContent = 'Feierabend ✓'; btn.className = 'stamp'; btn.disabled = true;
+  }
+
+  const t = total();
+  $('totalVal').textContent = fmtDiff(t) + ' h';
+  $('totalVal').className = 'totalval ' + cls(t);
+  $('startVal').textContent = fmtDiff(data.start) + ' h';
+
+  const ul = $('history');
+  ul.innerHTML = '';
+  const keys = Object.keys(data.days).sort().reverse();
+  if (!keys.length) ul.innerHTML = '<li class="empty">Noch keine Stempelungen.</li>';
+  for (const k of keys) {
+    const st = stamps(k);
+    const d = dayDiff(k);
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="d">' + niceDate(k) + '</span>'
+      + '<span class="t">' + (st[0] ? st[0].t : '') + ' – ' + (st[1] ? st[1].t : '?') + '</span>'
+      + '<span class="v ' + (d === null ? '' : cls(d)) + '">' + (d === null ? (k === today ? 'läuft' : 'offen') : fmtDiff(d)) + '</span>';
+    li.onclick = () => {
+      if (confirm('Den ganzen Tag ' + niceDate(k) + ' löschen?')) { delete data.days[k]; save(); render(); }
+    };
+    ul.appendChild(li);
+  }
+}
+
+// ===== Knöpfe =====
+$('stampBtn').onclick = () => {
+  const today = dayKey(new Date());
+  const s = stamps(today);
+  const t = nowHM();
+  if (s.length === 1 && toMin(t) - toMin(s[0].t) < 60 &&
+      !confirm('Du bist erst seit ' + s[0].t + ' da. Wirklich schon gehen?')) return;
+  if (addStamp(today, t)) {
+    if (navigator.vibrate) navigator.vibrate(60);
+    render();
+  }
+};
+
+$('undoBtn').onclick = () => {
+  let last = null, lastKey = null;
+  for (const k in data.days) for (const s of data.days[k]) if (!last || s.a > last.a) { last = s; lastKey = k; }
+  if (!last) { alert('Es gibt keine Stempelung zum Rückgängigmachen.'); return; }
+  if (!confirm('Stempelung ' + last.t + ' Uhr vom ' + niceDate(lastKey) + ' löschen?')) return;
+  data.days[lastKey] = data.days[lastKey].filter(s => s !== last);
+  if (!data.days[lastKey].length) delete data.days[lastKey];
+  save(); render();
+};
+
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+$('manualBtn').onclick = () => {
+  $('mDate').value = dayKey(new Date());
+  $('mTime').value = nowHM();
+  $('manualDlg').showModal();
+};
+$('mSave').onclick = () => {
+  const k = $('mDate').value, t = $('mTime').value;
+  if (!k || !t) { alert('Bitte Tag und Uhrzeit ausfüllen.'); return; }
+  if (!addStamp(k, t.slice(0, 5))) {
+    alert('Für diesen Tag gibt es schon zwei Stempelungen. Lösch erst eine (Rückgängig oder Tag antippen).');
+    return;
+  }
+  $('manualDlg').close(); render();
+};
+
+let startSign = 1;
+function setSign(s) { startSign = s; $('sPlus').classList.toggle('on', s > 0); $('sMinus').classList.toggle('on', s < 0); }
+$('sPlus').onclick = () => setSign(1);
+$('sMinus').onclick = () => setSign(-1);
+$('startBtn').onclick = () => {
+  const a = Math.abs(data.start);
+  setSign(data.start < 0 ? -1 : 1);
+  $('sH').value = Math.floor(a / 60);
+  $('sM').value = a % 60;
+  $('startDlg').showModal();
+};
+$('sSave').onclick = () => {
+  const h = parseInt($('sH').value || '0', 10), m = parseInt($('sM').value || '0', 10);
+  if (isNaN(h) || isNaN(m) || h < 0 || m < 0 || m > 59) { alert('Bitte gültige Stunden und Minuten (0–59) eingeben.'); return; }
+  data.start = startSign * (h * 60 + m);
+  save(); $('startDlg').close(); render();
+};
+
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'stempeluhr-backup-' + dayKey(new Date()) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (typeof d.start !== 'number' || !d.days) throw 0;
+      if (confirm('Backup laden? Die aktuellen Daten werden ersetzt.')) { data = d; save(); render(); }
+    } catch (err) { alert('Das ist keine gültige Stempeluhr-Backup-Datei.'); }
+    e.target.value = '';
+  };
+  r.readAsText(f);
+};
+
+// ===== Start =====
+render();
+setInterval(render, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
